@@ -1,69 +1,94 @@
 package com.ssk.order.service;
 
+import com.ssk.context.TenantContext;
 import com.ssk.order.client.InventoryClient;
 import com.ssk.order.client.ProductClient;
+import com.ssk.order.dto.OrderRequest;
+import com.ssk.order.dto.OrderResponse;
 import com.ssk.order.model.Order;
 import com.ssk.order.repository.OrderRepository;
-
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
-
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 
 @Service
 public class OrderService {
 
     private final OrderRepository orderRepository;
-    private final InventoryClient inventoryClient; // 🔌 Injected Stock Client
-    private final ProductClient productClient;     // 🔌 Injected Product Client
+    private final InventoryClient inventoryClient;
+    private final ProductClient productClient;
 
     public OrderService(OrderRepository orderRepository, InventoryClient inventoryClient, ProductClient productClient) {
         this.orderRepository = orderRepository;
         this.inventoryClient = inventoryClient;
         this.productClient = productClient;
     }
- // 1. Add the Circuit Breaker annotation. Define a unique name and the fallback method name.
-    //Add api-gatway in api-config & @Retry on order
+
     @CircuitBreaker(name = "inventoryServiceBreaker", fallbackMethod = "inventoryFallback")
     @Retry(name = "orderRetry")
-    public String placeOrder(String productId, String skuCode, int quantity) {
-        
-        // 1.  Call NoSQL product-service via OpenFeign to fetch real price details from MongoDB
-    	// 🚀 Prefix the type with ProductClient. so the compiler matches it perfectly
-    	ProductClient.ProductResponse product = productClient.getProductById(productId);
+    @Transactional
+    public OrderResponse placeOrder(OrderRequest request) {
+        if (request == null || request.quantity() <= 0) {
+            throw new IllegalArgumentException("Order quantity must be greater than zero");
+        }
+
+        ProductClient.ProductResponse product = productClient.getProductById(request.productId());
         if (product == null) {
-            throw new RuntimeException("Order Failed: Product code " + productId + " does not exist in Catalog.");
+            throw new NoSuchElementException("Product code " + request.productId() + " does not exist in catalog.");
         }
 
-        // 2.  Call SQL inventory-service via OpenFeign to verify live stock levels in PostgreSQL
-        boolean isItemInStock = inventoryClient.isInStock(skuCode, quantity);
-        
+        boolean isItemInStock = inventoryClient.isInStock(request.skuCode(), request.quantity());
         if (!isItemInStock) {
-            throw new RuntimeException("Order Failed: Requested quantity for SKU " + skuCode + " is out of stock!");
+            throw new IllegalArgumentException("Requested quantity for SKU " + request.skuCode() + " is out of stock.");
         }
 
-        // 3. ✍️ If both validations pass, calculate dynamic bill and persist record to Order PostgreSQL table
         Order order = new Order();
         order.setOrderNumber(UUID.randomUUID().toString());
-        order.setSkuCode(skuCode);
-        order.setQuantity(quantity);
-        
-        // Calculate dynamic total using the real product price retrieved from MongoDB
-        BigDecimal totalCalculatedPrice = product.price().multiply(BigDecimal.valueOf(quantity));
+        order.setSkuCode(request.skuCode());
+        order.setQuantity(request.quantity());
+        BigDecimal totalCalculatedPrice = product.price().multiply(BigDecimal.valueOf(request.quantity()));
         order.setPrice(totalCalculatedPrice);
 
-        orderRepository.save(order);
-        
-        return "Success! Order securely placed. Tracking ID: " + order.getOrderNumber() 
-                + " | Total Charged: ₹" + totalCalculatedPrice;
+        Order saved = orderRepository.save(order);
+        return OrderResponse.from(
+                saved,
+                "CONFIRMED",
+                "Order placed successfully. Tracking ID: " + saved.getOrderNumber()
+        );
     }
-    
- // 2. 🛡️ WRITE THE FALLBACK METHOD
-    // ⚠️ IMPORTANT: It MUST have the exact same method arguments as placeOrder(), plus a Throwable parameter at the end!
-    public String inventoryFallback(String productId, String skuCode, int quantity, Throwable throwable) {
-        return "Order Processing Delayed: The Inventory Verification System is temporarily offline. "
-             + "Our engineers are fixing it. Please retry your order shortly! (Reason: " + throwable.getMessage() + ")";
+
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderById(Long id) {
+        String tenantId = TenantContext.requireTenantId();
+        Order order = orderRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new NoSuchElementException("Order not found with id: " + id));
+        return OrderResponse.from(order, "CONFIRMED", "Order retrieved");
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getAllOrders() {
+        String tenantId = TenantContext.requireTenantId();
+        return orderRepository.findAllByTenantId(tenantId).stream()
+                .map(order -> OrderResponse.from(order, "CONFIRMED", null))
+                .toList();
+    }
+
+    public OrderResponse inventoryFallback(OrderRequest request, Throwable throwable) {
+        return new OrderResponse(
+                null,
+                TenantContext.getTenantId(),
+                null,
+                request != null ? request.skuCode() : null,
+                request != null ? request.quantity() : 0,
+                BigDecimal.ZERO,
+                "DELAYED",
+                "Order processing delayed: downstream service unavailable (" + throwable.getMessage() + ")"
+        );
     }
 }

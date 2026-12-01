@@ -35,9 +35,11 @@ public class Order {
 
     @PrePersist
     public void autoAssignTenantContext() {
-        if (this.tenantId == null) {
-            this.tenantId = com.ssk.context.TenantContext.getTenantId();
+        String currentTenant = com.ssk.context.TenantContext.requireTenantId();
+        if (this.tenantId != null && !this.tenantId.isBlank() && !this.tenantId.equals(currentTenant)) {
+            throw new IllegalStateException("Cannot create order for another tenant");
         }
+        this.tenantId = currentTenant;
     }
 
     public Long getId() { return id; }

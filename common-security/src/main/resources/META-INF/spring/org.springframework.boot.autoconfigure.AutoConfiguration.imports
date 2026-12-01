@@ -1,0 +1,2 @@
+com.ssk.autoconfigure.CommonSecurityAutoConfiguration
+com.ssk.autoconfigure.CommonJpaAutoConfiguration

@@ -17,6 +17,11 @@
     <artifactId>inventory-service</artifactId>
 
     <dependencies>
+        <dependency>
+            <groupId>com.example.platform</groupId>
+            <artifactId>common-security</artifactId>
+            <version>1.0.0</version>
+        </dependency>
 
         <!-- Spring Web -->
         <dependency>

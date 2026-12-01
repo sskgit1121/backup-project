@@ -13,9 +13,11 @@ public class MongoTenantInterceptor extends AbstractMongoEventListener<Object> {
     public void onBeforeSave(BeforeSaveEvent<Object> event) {
         Document doc = event.getDocument();
         if (doc != null) {
-            String activeTenant = TenantContext.getTenantId();
-            if (activeTenant == null) {
-                activeTenant = "DEFAULT_SYSTEM_TENANT";
+            String activeTenant = TenantContext.requireTenantId();
+            Object existingTenant = doc.get("tenant_id");
+            if (existingTenant != null && !existingTenant.toString().isBlank()
+                    && !activeTenant.equals(existingTenant.toString())) {
+                throw new IllegalStateException("Cannot persist document for another tenant");
             }
             doc.put("tenant_id", activeTenant);
         }

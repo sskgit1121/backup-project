@@ -24,7 +24,9 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          secret-key_value: ${JWT_SECRET_KEY:SagarWorkspaceSskSecretKeyForPolyglotSaasErpWorkspaceSskSecretKeyForSskSecretKeyForPolyglotSaasErpWorkspace_1@}
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8081}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/certs}
+          secret-key: ${JWT_SECRET_KEY:SagarWorkspaceSskSecretKeyForPolyglotSaasErpProductionEnterpriseSystemKeyLengthMustBeLongEnough}
 
 resilience4j:
   circuitbreaker:

@@ -6,6 +6,7 @@ WORKDIR /workspace
 # Cache Maven wrapper and POM files
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
+COPY common-security/pom.xml common-security/
 COPY api-gateway/pom.xml api-gateway/
 COPY auth-service/pom.xml auth-service/
 COPY config-server/pom.xml config-server/
@@ -21,6 +22,7 @@ COPY shipping-service/pom.xml shipping-service/
 RUN ./mvnw dependency:go-offline -B || true
 
 # Copy all source files
+COPY common-security/src common-security/src
 COPY api-gateway/src api-gateway/src
 COPY auth-service/src auth-service/src
 COPY config-server/src config-server/src

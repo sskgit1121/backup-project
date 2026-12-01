@@ -9,16 +9,14 @@ spring:
   data:
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/product_db}
-  jpa:
-    show-sql: false
-    hibernate:
-      ddl-auto: update
 
   security:
     oauth2:
       resourceserver:
         jwt:
-          secret-key: ${JWT_SECRET_KEY:SagarWorkspaceSskSecretKeyForPolyglotSaasErpSagarWorkspaceSskSecretKeyForPolyglotSaasErp1_@}
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8081}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/certs}
+          secret-key: ${JWT_SECRET_KEY:SagarWorkspaceSskSecretKeyForPolyglotSaasErpProductionEnterpriseSystemKeyLengthMustBeLongEnough}
 
 eureka:
   client:
