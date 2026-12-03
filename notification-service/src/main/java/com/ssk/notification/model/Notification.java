@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -14,7 +15,9 @@ import org.hibernate.annotations.ParamDef;
 import java.time.Instant;
 
 @Entity
-@Table(name = "t_notifications")
+@Table(name = "t_notifications", indexes = {
+        @Index(name = "idx_notifications_tenant", columnList = "tenant_id")
+})
 @FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = String.class))
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class Notification {

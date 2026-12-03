@@ -9,7 +9,10 @@ import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.ParamDef;
 
 @Entity
-@Table(name = "t_orders")
+@Table(name = "t_orders", indexes = {
+        @Index(name = "idx_orders_tenant", columnList = "tenant_id"),
+        @Index(name = "idx_orders_tenant_order", columnList = "tenant_id,order_number")
+})
 @FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = String.class))
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class Order {

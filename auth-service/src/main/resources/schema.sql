@@ -81,3 +81,8 @@ WHERE r.role_name = 'ROLE_STOCK_CLERK'
   AND (p.permission_name LIKE '%:read'
        OR p.permission_name IN ('product:write', 'inventory:write'))
 ON CONFLICT DO NOTHING;
+
+-- Lookup indexes: every auth query is tenant-scoped
+CREATE INDEX IF NOT EXISTS idx_users_tenant_email ON public.t_users (tenant_id, email);
+CREATE INDEX IF NOT EXISTS idx_user_roles_user ON public.t_user_roles (user_id);
+CREATE INDEX IF NOT EXISTS idx_role_permissions_role ON public.t_role_permissions (role_id);

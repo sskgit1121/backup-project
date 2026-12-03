@@ -8,7 +8,9 @@ import java.time.Instant;
 import org.hibernate.annotations.Filter;
 
 @Entity
-@Table(name = "t_discount_rules")
+@Table(name = "t_discount_rules", indexes = {
+        @Index(name = "idx_discount_rules_tenant", columnList = "tenant_id")
+})
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class DiscountRule {
 

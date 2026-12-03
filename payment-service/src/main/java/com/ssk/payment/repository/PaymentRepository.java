@@ -12,5 +12,7 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
 
     Optional<Payment> findByOrderNumberAndTenantId(String orderNumber, String tenantId);
 
+    boolean existsByOrderNumberAndTenantId(String orderNumber, String tenantId);
+
     List<Payment> findAllByTenantId(String tenantId);
 }

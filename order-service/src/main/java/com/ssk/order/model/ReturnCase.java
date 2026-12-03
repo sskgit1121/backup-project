@@ -7,7 +7,10 @@ import java.time.Instant;
 import org.hibernate.annotations.Filter;
 
 @Entity
-@Table(name = "t_return_cases")
+@Table(name = "t_return_cases", indexes = {
+        @Index(name = "idx_return_cases_tenant", columnList = "tenant_id"),
+        @Index(name = "idx_return_cases_tenant_order", columnList = "tenant_id,order_number")
+})
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class ReturnCase {
 

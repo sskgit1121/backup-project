@@ -2,7 +2,8 @@
 
 How this codebase is organized, which patterns it uses, and the rules every
 contributor must follow so the platform stays identical and maintainable across
-services. Read `ARCHITECTURE.md` for the runtime/request-flow view; this document
+services. Read `ARCHITECTURE.md` for the runtime/request-flow view, `TECHNOLOGY_DECISIONS.md`
+for why each technology was chosen (and what was rejected), and this document
 is the *authoring* guide.
 
 ---

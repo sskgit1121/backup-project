@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -12,7 +13,10 @@ import org.hibernate.annotations.ParamDef;
 import java.time.Instant;
 
 @Entity
-@Table(name = "t_customers")
+@Table(name = "t_customers", indexes = {
+        @Index(name = "idx_customers_tenant", columnList = "tenant_id"),
+        @Index(name = "idx_customers_tenant_email", columnList = "tenant_id,email")
+})
 @FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = String.class))
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class Customer {

@@ -11,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
@@ -26,7 +27,9 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
-@Table(name = "t_inventory")
+@Table(name = "t_inventory", indexes = {
+        @Index(name = "idx_inventory_tenant_sku", columnList = "tenant_id,sku_code")
+})
 @EntityListeners(AuditingEntityListener.class)
 @FilterDef(
         name = "tenantFilter",

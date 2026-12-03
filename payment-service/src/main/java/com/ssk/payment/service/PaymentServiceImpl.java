@@ -26,10 +26,14 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentResponse processPayment(PaymentRequest request) {
+        String tenantId = TenantContext.requireTenantId();
+        if (paymentRepository.existsByOrderNumberAndTenantId(request.orderNumber(), tenantId)) {
+            throw new ConflictException("Payment already exists for order: " + request.orderNumber());
+        }
         String method = (request.method() == null || request.method().isBlank()) ? "CARD" : request.method();
         Payment payment = new Payment(
                 UUID.randomUUID().toString(),
-                TenantContext.requireTenantId(),
+                tenantId,
                 request.orderNumber(),
                 request.amount(),
                 method,
