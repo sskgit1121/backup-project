@@ -104,6 +104,11 @@ Permissions follow `{domain}:read` / `{domain}:write` for domains:
 
 `POST /api/orders` executes a synchronous saga:
 
+0. **Pricing** — tenant-scoped `DiscountRule`s (`t_discount_rules`) are evaluated:
+   active rules matching the SKU (or SKU-agnostic) with `quantity >= minQuantity`
+   apply; the **highest** `discountPercent` wins. `totalPrice = subtotal × (1 − pct/100)`
+   and the applied percent is stored on the order (`discount_percent`) and returned
+   in `OrderResponse.discountPercent`.
 1. **Inventory** — `POST /api/v1/erp/inventory/deduct/{sku}/{qty}` (Feign + Resilience4j retry/circuit-breaker)
 2. **Payment** — `POST /api/payments/process`
 3. **Persist order** — `orderRepository.save()`
@@ -297,6 +302,40 @@ save order → create shipment → send notification.
 
 ### `GET /api/orders/{id}` — `order:read` → `200` `OrderResponse` · `404` (also for other tenants' IDs)
 
+### `GET /api/orders/reports/sales.pdf` — `order:read`
+Generates a PDF sales report for the caller's tenant (all orders: order number,
+SKU, quantity, total, discount %, grand total) using OpenPDF.
+- `200` `application/pdf` attachment · `401`/`403` without `order:read`
+
+### Return / refund approval workflow — `/api/orders/returns`
+A small state machine (`PENDING → APPROVED | REJECTED`) implementing a
+manager-approval workflow without an external BPM engine:
+
+| Endpoint | Permission | Behavior |
+|---|---|---|
+| `POST /api/orders/returns` | `order:write` | Body `{orderNumber, reason?}`. `201` → `ReturnResponse` (`status:PENDING`). `404` unknown order · `409` pending return already exists for that order |
+| `GET /api/orders/returns` | `order:read` | `200` list of `ReturnResponse` |
+| `POST /api/orders/returns/{id}/approve` | **`payment:write`** | Refunds payment via payment-service + restores inventory. `200` → `APPROVED` with `decidedBy/decidedAt`. `404` · `409` not pending / payment not refundable |
+| `POST /api/orders/returns/{id}/reject` | `order:write` | `200` → `REJECTED`. `404` · `409` already decided |
+
+Approval deliberately requires `payment:write` (cashier/owner), so ordinary
+workers can request returns but cannot trigger refunds.
+
+---
+
+Base `/api/pricing/rules` (order-service). Tenant-scoped discount rules consumed
+by `placeOrder` — see §2.5.
+
+### `POST /api/pricing/rules` — `order:write`
+**Body (`DiscountRuleRequest`):** `name` (req), `skuCode` (opt — blank = all SKUs),
+`minQuantity` (req, ≥1), `discountPercent` (req, 0.01–100), `active` (opt, default true).
+- `201` → `DiscountRuleResponse` · `400` validation
+
+### `GET /api/pricing/rules` — `order:read` → `200` list of `DiscountRuleResponse`
+
+### `DELETE /api/pricing/rules/{id}` — `order:write`
+Soft-deletes (sets `active=false`). `200` → updated rule · `404`
+
 ---
 
 ## 9. Payment Service — `payment-service` (:8085)
@@ -362,7 +401,8 @@ disabled — only explicit routes exist.
 
 | Route | Backend | Extra |
 |---|---|---|
-| `/api/orders/**` | order-service | rate limit 1 req/s, burst 1, keyed by user |
+| `/api/orders/**` | order-service | rate limit 1 req/s, burst 1, keyed by user — also serves `/api/orders/returns` and `/api/orders/reports` |
+| `/api/pricing/**` | order-service | discount-rule management |
 | `/api/products/**` | product-service | — |
 | `/api/v1/erp/inventory/**` | inventory-service | rate limit 1 req/s, burst 1 |
 | `/api/customers/**` | customer-service | — |

@@ -12,7 +12,9 @@ import com.ssk.order.client.ProductClient;
 import com.ssk.order.client.ShipmentClient;
 import com.ssk.order.dto.OrderRequest;
 import com.ssk.order.dto.OrderResponse;
+import com.ssk.order.model.DiscountRule;
 import com.ssk.order.model.Order;
+import com.ssk.order.repository.DiscountRuleRepository;
 import com.ssk.order.repository.OrderRepository;
 import feign.FeignException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -32,6 +34,7 @@ public class OrderServiceImpl implements OrderService {
     private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
 
     private final OrderRepository orderRepository;
+    private final DiscountRuleRepository discountRuleRepository;
     private final InventoryClient inventoryClient;
     private final ProductClient productClient;
     private final PaymentClient paymentClient;
@@ -40,12 +43,14 @@ public class OrderServiceImpl implements OrderService {
 
     public OrderServiceImpl(
             OrderRepository orderRepository,
+            DiscountRuleRepository discountRuleRepository,
             InventoryClient inventoryClient,
             ProductClient productClient,
             PaymentClient paymentClient,
             ShipmentClient shipmentClient,
             NotificationClient notificationClient) {
         this.orderRepository = orderRepository;
+        this.discountRuleRepository = discountRuleRepository;
         this.inventoryClient = inventoryClient;
         this.productClient = productClient;
         this.paymentClient = paymentClient;
@@ -78,7 +83,9 @@ public class OrderServiceImpl implements OrderService {
         }
 
         String orderNumber = UUID.randomUUID().toString();
-        BigDecimal totalPrice = product.price().multiply(BigDecimal.valueOf(request.quantity()));
+        BigDecimal subtotal = product.price().multiply(BigDecimal.valueOf(request.quantity()));
+        BigDecimal discountPercent = resolveDiscountPercent(request.skuCode(), request.quantity());
+        BigDecimal totalPrice = applyDiscount(subtotal, discountPercent);
 
         // Deduct inventory and process payment with Saga compensation if payment fails.
         inventoryClient.deductStock(request.skuCode(), request.quantity());
@@ -98,6 +105,7 @@ public class OrderServiceImpl implements OrderService {
         order.setSkuCode(request.skuCode());
         order.setQuantity(request.quantity());
         order.setPrice(totalPrice);
+        order.setDiscountPercent(discountPercent);
         Order saved;
         try {
             saved = orderRepository.save(order);
@@ -141,6 +149,7 @@ public class OrderServiceImpl implements OrderService {
                 request != null ? request.skuCode() : null,
                 request != null ? request.quantity() : 0,
                 BigDecimal.ZERO,
+                null,
                 "DELAYED",
                 "Order processing delayed: downstream service unavailable (" + throwable.getMessage() + ")"
         );
@@ -160,6 +169,28 @@ public class OrderServiceImpl implements OrderService {
         } catch (Exception ex) {
             log.error("Failed to compensate inventory for SKU {} qty {}", skuCode, quantity, ex);
         }
+    }
+
+    private BigDecimal resolveDiscountPercent(String skuCode, int quantity) {
+        return discountRuleRepository
+                .findByTenantIdAndActiveTrue(TenantContext.requireTenantId())
+                .stream()
+                .filter(rule -> rule.getSkuCode() == null || rule.getSkuCode().isBlank()
+                        || rule.getSkuCode().equalsIgnoreCase(skuCode))
+                .filter(rule -> rule.getMinQuantity() == null || quantity >= rule.getMinQuantity())
+                .map(DiscountRule::getDiscountPercent)
+                .filter(pct -> pct != null && pct.signum() > 0)
+                .max(BigDecimal::compareTo)
+                .orElse(BigDecimal.ZERO);
+    }
+
+    private BigDecimal applyDiscount(BigDecimal subtotal, BigDecimal discountPercent) {
+        if (discountPercent == null || discountPercent.signum() <= 0) {
+            return subtotal;
+        }
+        return subtotal
+                .multiply(BigDecimal.valueOf(100).subtract(discountPercent))
+                .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
     }
 
     private void dispatchFulfillment(Order order, OrderRequest request) {

@@ -7,6 +7,7 @@ import com.ssk.product.dto.ProductResponse;
 import com.ssk.product.model.Product;
 import com.ssk.product.repository.ProductRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -20,6 +21,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
     public ProductResponse createProduct(ProductRequest request) {
         Product product = new Product(request.skuCode(), request.name(), request.price());
         product.setTenantId(TenantContext.requireTenantId());
@@ -27,6 +29,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ProductResponse getProductById(String id) {
         Product product = productRepository.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> new NotFoundException("Product not found with id: " + id));
@@ -34,6 +37,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ProductResponse> getAllProducts() {
         return productRepository.findAllByTenantId(TenantContext.requireTenantId()).stream()
                 .map(ProductResponse::from)

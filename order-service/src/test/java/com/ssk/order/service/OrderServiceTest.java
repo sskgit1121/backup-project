@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 class OrderServiceTest {
 
     @Mock private OrderRepository orderRepository;
+    @Mock private com.ssk.order.repository.DiscountRuleRepository discountRuleRepository;
     @Mock private InventoryClient inventoryClient;
     @Mock private ProductClient productClient;
     @Mock private PaymentClient paymentClient;

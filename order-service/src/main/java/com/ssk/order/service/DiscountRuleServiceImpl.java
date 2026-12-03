@@ -1,0 +1,52 @@
+package com.ssk.order.service;
+
+import com.ssk.context.TenantContext;
+import com.ssk.exception.NotFoundException;
+import com.ssk.order.dto.DiscountRuleRequest;
+import com.ssk.order.dto.DiscountRuleResponse;
+import com.ssk.order.model.DiscountRule;
+import com.ssk.order.repository.DiscountRuleRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+public class DiscountRuleServiceImpl implements DiscountRuleService {
+
+    private final DiscountRuleRepository discountRuleRepository;
+
+    public DiscountRuleServiceImpl(DiscountRuleRepository discountRuleRepository) {
+        this.discountRuleRepository = discountRuleRepository;
+    }
+
+    @Override
+    @Transactional
+    public DiscountRuleResponse createRule(DiscountRuleRequest request) {
+        DiscountRule rule = new DiscountRule();
+        rule.setName(request.name());
+        rule.setSkuCode(request.skuCode());
+        rule.setMinQuantity(request.minQuantity());
+        rule.setDiscountPercent(request.discountPercent());
+        rule.setActive(request.active() == null || request.active());
+        return DiscountRuleResponse.from(discountRuleRepository.save(rule));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DiscountRuleResponse> getAllRules() {
+        return discountRuleRepository.findAllByTenantId(TenantContext.requireTenantId()).stream()
+                .map(DiscountRuleResponse::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public DiscountRuleResponse deactivateRule(Long id) {
+        DiscountRule rule = discountRuleRepository
+                .findByIdAndTenantId(id, TenantContext.requireTenantId())
+                .orElseThrow(() -> new NotFoundException("Discount rule not found with id: " + id));
+        rule.setActive(false);
+        return DiscountRuleResponse.from(discountRuleRepository.save(rule));
+    }
+}

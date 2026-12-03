@@ -6,6 +6,7 @@ import com.ssk.notification.dto.NotificationResponse;
 import com.ssk.notification.model.Notification;
 import com.ssk.notification.repository.NotificationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    @Transactional
     public NotificationResponse sendNotification(NotificationRequest request) {
         Notification.Channel channel = request.channel() != null ? request.channel() : Notification.Channel.EMAIL;
         Notification notification = new Notification(
@@ -35,6 +37,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<NotificationResponse> getAllNotifications() {
         return notificationRepository.findAllByTenantId(TenantContext.requireTenantId()).stream()
                 .map(NotificationResponse::from)

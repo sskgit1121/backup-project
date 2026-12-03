@@ -83,6 +83,12 @@ spring:
           predicates:
             - Path=/api/notifications/**
 
+        # 9. Route to Order Service pricing rules
+        - id: pricing-service-route
+          uri: lb://order-service
+          predicates:
+            - Path=/api/pricing/**
+
   data:
     redis:
       host: ${REDIS_HOST:localhost}

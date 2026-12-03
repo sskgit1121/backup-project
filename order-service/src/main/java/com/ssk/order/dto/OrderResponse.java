@@ -11,6 +11,7 @@ public record OrderResponse(
         String skuCode,
         Integer quantity,
         BigDecimal totalPrice,
+        BigDecimal discountPercent,
         String status,
         String message
 ) {
@@ -22,6 +23,7 @@ public record OrderResponse(
                 order.getSkuCode(),
                 order.getQuantity(),
                 order.getPrice(),
+                order.getDiscountPercent(),
                 status,
                 message
         );

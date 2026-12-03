@@ -8,6 +8,7 @@ import com.ssk.payment.dto.PaymentResponse;
 import com.ssk.payment.model.Payment;
 import com.ssk.payment.repository.PaymentRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +24,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional
     public PaymentResponse processPayment(PaymentRequest request) {
         String method = (request.method() == null || request.method().isBlank()) ? "CARD" : request.method();
         Payment payment = new Payment(
@@ -38,6 +40,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional
     public PaymentResponse refundPayment(String orderNumber) {
         Payment payment = paymentRepository
                 .findByOrderNumberAndTenantId(orderNumber, TenantContext.requireTenantId())
@@ -50,6 +53,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PaymentResponse getPaymentById(String id) {
         Payment payment = paymentRepository.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> new NotFoundException("Payment not found with id: " + id));
@@ -57,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PaymentResponse> getAllPayments() {
         return paymentRepository.findAllByTenantId(TenantContext.requireTenantId()).stream()
                 .map(PaymentResponse::from)

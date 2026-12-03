@@ -7,6 +7,7 @@ import com.ssk.customer.dto.CustomerResponse;
 import com.ssk.customer.model.Customer;
 import com.ssk.customer.repository.CustomerRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional
     public CustomerResponse createCustomer(CustomerRequest request) {
         Customer customer = new Customer(
                 UUID.randomUUID().toString(),
@@ -35,6 +37,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public CustomerResponse getCustomerById(String id) {
         Customer customer = customerRepository.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> new NotFoundException("Customer not found with id: " + id));
@@ -42,6 +45,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers() {
         return customerRepository.findAllByTenantId(TenantContext.requireTenantId()).stream()
                 .map(CustomerResponse::from)
@@ -49,6 +53,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional
     public CustomerResponse updateCustomer(String id, CustomerRequest request) {
         Customer existing = customerRepository.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> new NotFoundException("Customer not found with id: " + id));

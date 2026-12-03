@@ -33,6 +33,12 @@ public class Order {
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 
+    @Column(name = "discount_percent")
+    private BigDecimal discountPercent;
+
+    @Column(name = "created_at", updatable = false)
+    private java.time.Instant createdAt;
+
     @PrePersist
     public void autoAssignTenantContext() {
         String currentTenant = com.ssk.context.TenantContext.requireTenantId();
@@ -40,6 +46,9 @@ public class Order {
             throw new IllegalStateException("Cannot create order for another tenant");
         }
         this.tenantId = currentTenant;
+        if (this.createdAt == null) {
+            this.createdAt = java.time.Instant.now();
+        }
     }
 
     public Long getId() { return id; }
@@ -53,4 +62,7 @@ public class Order {
     public void setPrice(BigDecimal totalCalculatedPrice) { this.price = totalCalculatedPrice; }
     public Integer getQuantity() { return quantity; }
     public void setQuantity(Integer quantity) { this.quantity = quantity; }
+    public BigDecimal getDiscountPercent() { return discountPercent; }
+    public void setDiscountPercent(BigDecimal discountPercent) { this.discountPercent = discountPercent; }
+    public java.time.Instant getCreatedAt() { return createdAt; }
 }

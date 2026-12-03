@@ -8,6 +8,7 @@ import com.ssk.shipping.dto.ShipmentResponse;
 import com.ssk.shipping.model.Shipment;
 import com.ssk.shipping.repository.ShipmentRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +24,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional
     public ShipmentResponse createShipment(ShipmentRequest request) {
         Shipment shipment = new Shipment(
                 UUID.randomUUID().toString(),
@@ -36,6 +38,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional
     public ShipmentResponse updateStatus(String id, Shipment.Status status) {
         if (status == null) {
             throw new BadRequestException("Shipment status is required");
@@ -48,6 +51,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ShipmentResponse getShipmentById(String id) {
         Shipment shipment = shipmentRepository.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> new NotFoundException("Shipment not found with id: " + id));
@@ -55,6 +59,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ShipmentResponse> getAllShipments() {
         return shipmentRepository.findAllByTenantId(TenantContext.requireTenantId()).stream()
                 .map(ShipmentResponse::from)
