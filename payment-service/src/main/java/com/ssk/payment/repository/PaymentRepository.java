@@ -1,13 +1,16 @@
 package com.ssk.payment.repository;
 
 import com.ssk.payment.model.Payment;
-import com.ssk.repository.InMemoryTenantRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class PaymentRepository extends InMemoryTenantRepository<Payment> {
+import java.util.List;
+import java.util.Optional;
 
-    public PaymentRepository() {
-        super(Payment::getId, Payment::getTenantId);
-    }
+public interface PaymentRepository extends JpaRepository<Payment, String> {
+
+    Optional<Payment> findByIdAndTenantId(String id, String tenantId);
+
+    Optional<Payment> findByOrderNumberAndTenantId(String orderNumber, String tenantId);
+
+    List<Payment> findAllByTenantId(String tenantId);
 }

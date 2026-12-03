@@ -1,10 +1,13 @@
 package com.ssk.notification.controller;
 
+import com.ssk.dto.ApiResponse;
 import com.ssk.notification.dto.NotificationRequest;
 import com.ssk.notification.dto.NotificationResponse;
 import com.ssk.notification.service.NotificationService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,12 +27,16 @@ public class NotificationController {
     }
 
     @PostMapping
-    public ResponseEntity<NotificationResponse> sendNotification(@RequestBody NotificationRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(notificationService.sendNotification(request));
+    @PreAuthorize("hasAnyAuthority('notification:write', 'internal:service')")
+    public ResponseEntity<ApiResponse<NotificationResponse>> sendNotification(
+            @Valid @RequestBody NotificationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created("Notification dispatched", notificationService.sendNotification(request)));
     }
 
     @GetMapping
-    public ResponseEntity<List<NotificationResponse>> getAllNotifications() {
-        return ResponseEntity.ok(notificationService.getAllNotifications());
+    @PreAuthorize("hasAnyAuthority('notification:read', 'internal:service')")
+    public ResponseEntity<ApiResponse<List<NotificationResponse>>> getAllNotifications() {
+        return ResponseEntity.ok(ApiResponse.ok(notificationService.getAllNotifications()));
     }
 }

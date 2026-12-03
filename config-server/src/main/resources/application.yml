@@ -5,6 +5,13 @@ server:
 spring:
   application:
     name: config-server
+  profiles:
+    active: ${CONFIG_PROFILE:native}
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: ${CONFIG_NATIVE_PATH:classpath:/config}
 
 eureka:
   client:

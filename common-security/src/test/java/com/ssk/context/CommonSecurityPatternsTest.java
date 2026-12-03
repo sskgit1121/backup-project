@@ -1,10 +1,12 @@
 package com.ssk.context;
 
+import com.ssk.dto.ApiResponse;
 import com.ssk.repository.InMemoryTenantRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,5 +37,14 @@ class CommonSecurityPatternsTest {
         assertEquals(1, repo.findAllByTenantId("tenant-a").size());
         assertTrue(repo.findByIdAndTenantId("1", "tenant-b").isEmpty());
         assertTrue(repo.findByIdAndTenantId("1", "tenant-a").isPresent());
+    }
+
+    @Test
+    void apiResponseSetsStatusAndDataOnly() {
+        ApiResponse<String> body = ApiResponse.created("payload");
+        assertEquals(201, body.status());
+        assertNotNull(body.data());
+        assertEquals("Created", body.data().message());
+        assertEquals("payload", body.data().result());
     }
 }

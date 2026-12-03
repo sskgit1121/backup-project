@@ -1,6 +1,8 @@
 package com.ssk.security;
 
 import com.ssk.context.TenantContext;
+import com.ssk.exception.ApiErrorWriter;
+import org.springframework.http.HttpStatus;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,7 +32,8 @@ public class TenantIdentifierFilter extends OncePerRequestFilter {
             if (authentication != null && authentication.getPrincipal() instanceof Jwt jwt) {
                 String tenantId = jwt.getClaimAsString("tenant_id");
                 if (tenantId == null || tenantId.isBlank()) {
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Missing or invalid tenant claim");
+                    ApiErrorWriter.write(response, request, HttpStatus.FORBIDDEN,
+                            "Missing or invalid tenant claim");
                     return;
                 }
                 TenantContext.setTenantId(tenantId);

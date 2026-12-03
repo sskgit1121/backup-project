@@ -6,12 +6,26 @@ spring:
   application:
     name: customer-service
 
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/customer_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:admin1234}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
   security:
     oauth2:
       resourceserver:
         jwt:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:8081}
-          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/certs}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/certs/raw}
           secret-key: ${JWT_SECRET_KEY:SagarWorkspaceSskSecretKeyForPolyglotSaasErpProductionEnterpriseSystemKeyLengthMustBeLongEnough}
 
 eureka:

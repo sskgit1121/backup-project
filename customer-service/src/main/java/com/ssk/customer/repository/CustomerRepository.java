@@ -1,13 +1,14 @@
 package com.ssk.customer.repository;
 
 import com.ssk.customer.model.Customer;
-import com.ssk.repository.InMemoryTenantRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class CustomerRepository extends InMemoryTenantRepository<Customer> {
+import java.util.List;
+import java.util.Optional;
 
-    public CustomerRepository() {
-        super(Customer::getId, Customer::getTenantId);
-    }
+public interface CustomerRepository extends JpaRepository<Customer, String> {
+
+    Optional<Customer> findByIdAndTenantId(String id, String tenantId);
+
+    List<Customer> findAllByTenantId(String tenantId);
 }

@@ -1,18 +1,46 @@
 package com.ssk.notification.model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.ParamDef;
+
 import java.time.Instant;
 
+@Entity
+@Table(name = "t_notifications")
+@FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = String.class))
+@Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class Notification {
 
     public enum Channel {
         EMAIL, SMS, PUSH
     }
 
+    @Id
+    @Column(name = "id", length = 64)
     private String id;
+
+    @Column(name = "tenant_id", nullable = false, updatable = false, length = 100)
     private String tenantId;
+
+    @Column(name = "recipient", nullable = false)
     private String recipient;
+
+    @Column(name = "message", nullable = false, length = 2000)
     private String message;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "channel", nullable = false)
     private Channel channel;
+
+    @Column(name = "sent_at")
     private Instant sentAt;
 
     public Notification() {
@@ -26,6 +54,15 @@ public class Notification {
         this.message = message;
         this.channel = channel;
         this.sentAt = sentAt;
+    }
+
+    @PrePersist
+    public void autoAssignTenantContext() {
+        String currentTenant = com.ssk.context.TenantContext.requireTenantId();
+        if (this.tenantId != null && !this.tenantId.isBlank() && !this.tenantId.equals(currentTenant)) {
+            throw new IllegalStateException("Cannot create notification for another tenant");
+        }
+        this.tenantId = currentTenant;
     }
 
     public String getId() { return id; }

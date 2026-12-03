@@ -1,13 +1,14 @@
 package com.ssk.notification.repository;
 
 import com.ssk.notification.model.Notification;
-import com.ssk.repository.InMemoryTenantRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class NotificationRepository extends InMemoryTenantRepository<Notification> {
+import java.util.List;
+import java.util.Optional;
 
-    public NotificationRepository() {
-        super(Notification::getId, Notification::getTenantId);
-    }
+public interface NotificationRepository extends JpaRepository<Notification, String> {
+
+    Optional<Notification> findByIdAndTenantId(String id, String tenantId);
+
+    List<Notification> findAllByTenantId(String tenantId);
 }

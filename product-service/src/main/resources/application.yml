@@ -15,7 +15,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:8081}
-          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/certs}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/certs/raw}
           secret-key: ${JWT_SECRET_KEY:SagarWorkspaceSskSecretKeyForPolyglotSaasErpProductionEnterpriseSystemKeyLengthMustBeLongEnough}
 
 eureka:

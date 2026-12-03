@@ -1,12 +1,21 @@
 package com.ssk.order.client;
 
+import com.ssk.dto.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @FeignClient(name = "inventory-service")
 public interface InventoryClient {
 
     @GetMapping("/api/v1/erp/inventory/check")
-    boolean isInStock(@RequestParam("skuCode") String skuCode, @RequestParam("quantity") int quantity);
+    ApiResponse<Boolean> isInStock(@RequestParam("skuCode") String skuCode, @RequestParam("quantity") int quantity);
+
+    @PostMapping("/api/v1/erp/inventory/deduct/{sku}/{quantity}")
+    ApiResponse<Object> deductStock(@PathVariable("sku") String sku, @PathVariable("quantity") int quantity);
+
+    @PostMapping("/api/v1/erp/inventory/restore/{sku}/{quantity}")
+    ApiResponse<Object> restoreStock(@PathVariable("sku") String sku, @PathVariable("quantity") int quantity);
 }

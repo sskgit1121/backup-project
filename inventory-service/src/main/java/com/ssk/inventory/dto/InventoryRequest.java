@@ -1,10 +1,11 @@
 package com.ssk.inventory.dto;
 
-/**
- * Request payload for creating or adjusting inventory records.
- */
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
 public record InventoryRequest(
-        String skuCode,
-        Integer quantity
+        @NotBlank(message = "SKU code is required") String skuCode,
+        @NotNull(message = "Quantity is required") @Min(value = 0, message = "Quantity cannot be negative") Integer quantity
 ) {
 }

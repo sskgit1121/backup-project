@@ -1,13 +1,14 @@
 package com.ssk.shipping.repository;
 
-import com.ssk.repository.InMemoryTenantRepository;
 import com.ssk.shipping.model.Shipment;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class ShipmentRepository extends InMemoryTenantRepository<Shipment> {
+import java.util.List;
+import java.util.Optional;
 
-    public ShipmentRepository() {
-        super(Shipment::getId, Shipment::getTenantId);
-    }
+public interface ShipmentRepository extends JpaRepository<Shipment, String> {
+
+    Optional<Shipment> findByIdAndTenantId(String id, String tenantId);
+
+    List<Shipment> findAllByTenantId(String tenantId);
 }

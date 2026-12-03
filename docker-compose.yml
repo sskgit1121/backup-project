@@ -1,5 +1,12 @@
 version: '3.8'
 
+x-jwt-env: &jwt-env
+  JWT_ISSUER_URI: ${JWT_ISSUER_URI:-http://auth-service:8081}
+  JWT_JWK_SET_URI: ${JWT_JWK_SET_URI:-http://auth-service:8081/api/v1/auth/certs/raw}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:-SagarWorkspaceSskSecretKeyForPolyglotSaasErpProductionEnterpriseSystemKeyLengthMustBeLongEnough}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token}
+  EUREKA_SERVER_URL: http://service-registry:8761/eureka/
+
 services:
   # ================= Backing Services =================
   postgres:
@@ -57,131 +64,152 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
 
-  # ================= Core Infrastructure Services =================
+  # ================= Infrastructure Services =================
   service-registry:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: service-registry
+    build: { context: ., args: { SERVICE_NAME: service-registry } }
     container_name: service-registry
-    ports:
-      - "8761:8761"
+    ports: ["8761:8761"]
     environment:
       SERVER_PORT: 8761
       EUREKA_IP: service-registry
 
   config-server:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: config-server
+    build: { context: ., args: { SERVICE_NAME: config-server } }
     container_name: config-server
-    depends_on:
-      - service-registry
-    ports:
-      - "8888:8888"
+    depends_on: [service-registry]
+    ports: ["8888:8888"]
     environment:
       SERVER_PORT: 8888
       EUREKA_SERVER_URL: http://service-registry:8761/eureka/
 
   api-gateway:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: api-gateway
+    build: { context: ., args: { SERVICE_NAME: api-gateway } }
     container_name: api-gateway
-    depends_on:
-      - service-registry
-      - redis
-    ports:
-      - "8080:8080"
+    depends_on: [service-registry, redis]
+    ports: ["8080:8080"]
     environment:
       SERVER_PORT: 8080
       EUREKA_SERVER_URL: http://service-registry:8761/eureka/
       REDIS_HOST: redis
       REDIS_PORT: 6379
 
+  # ================= Business Microservices =================
   auth-service:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: auth-service
+    build: { context: ., args: { SERVICE_NAME: auth-service } }
     container_name: auth-service
     depends_on:
-      postgres:
-        condition: service_healthy
-      service-registry:
-        condition: service_started
-    ports:
-      - "8081:8081"
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+    ports: ["8081:8081"]
     environment:
+      <<: *jwt-env
       SERVER_PORT: 8081
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-admin1234}
-      EUREKA_SERVER_URL: http://service-registry:8761/eureka/
-      JWT_ISSUER_URI: http://auth-service:8081
+      APP_TENANTS_INVITEKEYS_DEMO: ${TENANT_INVITE_KEY_DEMO:-demo-invite-key-change-me}
+
+  customer-service:
+    build: { context: ., args: { SERVICE_NAME: customer-service } }
+    container_name: customer-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+      auth-service: { condition: service_started }
+    ports: ["8082:8082"]
+    environment:
+      <<: *jwt-env
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://postgres:5432/customer_db
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-admin1234}
 
   product-service:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: product-service
+    build: { context: ., args: { SERVICE_NAME: product-service } }
     container_name: product-service
-    depends_on:
-      - mongodb
-      - service-registry
-    ports:
-      - "8083:8083"
+    depends_on: [mongodb, service-registry, auth-service]
+    ports: ["8083:8083"]
     environment:
+      <<: *jwt-env
       SERVER_PORT: 8083
       MONGODB_URI: mongodb://mongodb:27017/product_db
-      EUREKA_SERVER_URL: http://service-registry:8761/eureka/
 
   order-service:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: order-service
+    build: { context: ., args: { SERVICE_NAME: order-service } }
     container_name: order-service
     depends_on:
-      postgres:
-        condition: service_healthy
-      service-registry:
-        condition: service_started
-    ports:
-      - "8084:8084"
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+      auth-service: { condition: service_started }
+    ports: ["8084:8084"]
     environment:
+      <<: *jwt-env
       SERVER_PORT: 8084
       DB_URL: jdbc:postgresql://postgres:5432/ecommerce_db
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-admin1234}
-      EUREKA_SERVER_URL: http://service-registry:8761/eureka/
+
+  payment-service:
+    build: { context: ., args: { SERVICE_NAME: payment-service } }
+    container_name: payment-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+      auth-service: { condition: service_started }
+    ports: ["8085:8085"]
+    environment:
+      <<: *jwt-env
+      SERVER_PORT: 8085
+      DB_URL: jdbc:postgresql://postgres:5432/payment_db
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-admin1234}
 
   inventory-service:
-    build:
-      context: .
-      args:
-        SERVICE_NAME: inventory-service
+    build: { context: ., args: { SERVICE_NAME: inventory-service } }
     container_name: inventory-service
     depends_on:
-      postgres:
-        condition: service_healthy
-      service-registry:
-        condition: service_started
-      kafka:
-        condition: service_started
-    ports:
-      - "8086:8086"
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+      kafka: { condition: service_started }
+      auth-service: { condition: service_started }
+    ports: ["8086:8086"]
     environment:
+      <<: *jwt-env
       SERVER_PORT: 8086
       DB_URL: jdbc:postgresql://postgres:5432/inventory_db
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-admin1234}
-      EUREKA_SERVER_URL: http://service-registry:8761/eureka/
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      JWT_ISSUER_URI: http://auth-service:8081
-      JWT_JWK_SET_URI: http://auth-service:8081/api/v1/auth/certs
+
+  shipping-service:
+    build: { context: ., args: { SERVICE_NAME: shipping-service } }
+    container_name: shipping-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+      auth-service: { condition: service_started }
+    ports: ["8087:8087"]
+    environment:
+      <<: *jwt-env
+      SERVER_PORT: 8087
+      DB_URL: jdbc:postgresql://postgres:5432/shipping_db
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-admin1234}
+
+  notification-service:
+    build: { context: ., args: { SERVICE_NAME: notification-service } }
+    container_name: notification-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      service-registry: { condition: service_started }
+      auth-service: { condition: service_started }
+    ports: ["8088:8088"]
+    environment:
+      <<: *jwt-env
+      SERVER_PORT: 8088
+      DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-admin1234}
 
 volumes:
   postgres_data:

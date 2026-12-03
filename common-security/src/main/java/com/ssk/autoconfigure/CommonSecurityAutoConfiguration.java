@@ -1,7 +1,9 @@
 package com.ssk.autoconfigure;
 
 import com.ssk.config.JwtSecuritySupport;
+import com.ssk.exception.ApiErrorSecurityHandlers;
 import com.ssk.exception.GlobalExceptionHandler;
+import com.ssk.security.InternalServiceTokenFilter;
 import com.ssk.security.TenantIdentifierFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -17,7 +19,6 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -49,6 +50,13 @@ public class CommonSecurityAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    public InternalServiceTokenFilter internalServiceTokenFilter(
+            @Value("${app.internal.service-token:${INTERNAL_SERVICE_TOKEN:}}") String serviceToken) {
+        return new InternalServiceTokenFilter(serviceToken);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public GlobalExceptionHandler globalExceptionHandler() {
         return new GlobalExceptionHandler();
     }
@@ -69,14 +77,16 @@ public class CommonSecurityAutoConfiguration {
     public SecurityFilterChain defaultMultiTenantSecurityFilterChain(
             HttpSecurity http,
             JwtDecoder jwtDecoder,
-            TenantIdentifierFilter tenantFilter) throws Exception {
+            TenantIdentifierFilter tenantFilter,
+            InternalServiceTokenFilter internalServiceTokenFilter) throws Exception {
         Converter<Jwt, ? extends AbstractAuthenticationToken> jwtConverter =
                 JwtSecuritySupport.createJwtAuthenticationConverter();
 
         http
             .csrf(csrf -> csrf.disable())
             .exceptionHandling(exceptions -> exceptions
-                .authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint())
+                .authenticationEntryPoint(new ApiErrorSecurityHandlers.AuthenticationEntryPointImpl())
+                .accessDeniedHandler(new ApiErrorSecurityHandlers.AccessDeniedHandlerImpl())
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
@@ -84,9 +94,10 @@ public class CommonSecurityAutoConfiguration {
             )
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(jwtConverter))
-                .authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint())
+                .authenticationEntryPoint(new ApiErrorSecurityHandlers.AuthenticationEntryPointImpl())
             )
-            .addFilterAfter(tenantFilter, BearerTokenAuthenticationFilter.class);
+            .addFilterAfter(tenantFilter, BearerTokenAuthenticationFilter.class)
+            .addFilterAfter(internalServiceTokenFilter, TenantIdentifierFilter.class);
 
         return http.build();
     }

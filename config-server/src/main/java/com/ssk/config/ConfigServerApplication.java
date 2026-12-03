@@ -2,13 +2,12 @@ package com.ssk.config;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.config.server.EnableConfigServer;
 
 @SpringBootApplication
+@EnableConfigServer
 public class ConfigServerApplication {
     public static void main(String[] args) {
-        System.out.println("=====================================================");
-        System.out.println("    SSK CONFIG SERVER ENGINE (PORT 8888) STARTING... ");
-        System.out.println("=====================================================");
         SpringApplication.run(ConfigServerApplication.class, args);
     }
 }

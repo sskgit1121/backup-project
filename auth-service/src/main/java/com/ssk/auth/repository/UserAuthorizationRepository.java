@@ -40,4 +40,6 @@ public interface UserAuthorizationRepository extends JpaRepository<UserEntity, L
     
     Optional<UserEntity> findByEmailIgnoreCaseAndTenantIdIgnoreCase(
             String email, String tenantId);
+
+    long countByTenantId(String tenantId);
 }

@@ -43,7 +43,7 @@ public class SecurityConfig {
     public SecurityFilterChain publicSecurityFilterChain(HttpSecurity http) throws Exception {
         http
             .securityMatchers(matchers -> matchers
-                .requestMatchers("/api/v1/auth/login/**", "/api/v1/auth/certs", "/actuator/health", "/actuator/info", "/error")
+                .requestMatchers("/api/v1/auth/login/**", "/api/v1/auth/register", "/api/v1/auth/certs", "/api/v1/auth/certs/**", "/actuator/health", "/actuator/info", "/error")
             )
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
