@@ -46,8 +46,16 @@ survive production."
 
 ## 2. Multi-Tier Caching (Caffeine L1 + Redis L2)
 
-- **Status:** **Not implemented** — deliberate. Only Redis exists, used solely
-  for gateway rate limiting.
+- **Status:** **Partially implemented** — `TtlLruCache` (common-security) is a
+  production-grade striped-lock TTL/LRU cache now used by order-service's
+  `DiscountRuleCache` for tenant discount rules (L1, per-instance, ~5 min TTL,
+  invalidated on rule create/delete). Redis remains gateway-rate-limit-only.
+- **What `TtlLruCache` is:** `ConcurrentHashMap` + per-stripe `ReentrantLock`s
+  (not one global lock) + access-ordered LRU eviction + per-entry TTL — the
+  same structure as Caffeine's internals, small enough to audit in one file.
+- **Still planned:** Redis L2 for cross-instance catalog caching. Rule remains:
+  cache reads that are expensive AND tolerate staleness — catalog yes,
+  stock/holds no.
 - **The pattern when needed:**
   - **L1 (Caffeine):** in-JVM, nanosecond reads, per-instance — product catalog,
     tenant discount rules (they change rarely, read constantly).
@@ -63,6 +71,57 @@ survive production."
   staleness** — catalog browsing yes, stock deduction no.
 - **Priority:** first cache candidate = `GET /api/products` (Mongo, read-heavy,
   stale-tolerant). Inventory stays uncached — correctness beats speed there.
+
+## 2b. Concurrency Patterns Implemented This Iteration
+
+### Seat-hold / temporary stock reservation (BookMyShow pattern) — ✅ IMPLEMENTED
+- `t_stock_holds` + `heldQuantity` + `@Version` on `t_inventory`.
+- `POST /api/v1/erp/inventory/hold/{sku}/{qty}?ttlSeconds=` reserves stock
+  without deducting it; `available = quantity - heldQuantity` drives
+  `GET /check` and hold creation.
+- `POST /hold/{id}/confirm` deducts stock; `/release` frees it; expired holds
+  are swept by a scheduler back to available.
+- **Concurrency mechanism:** optimistic locking (`@Version`) with bounded
+  retry (3 attempts) — chosen over `ReentrantLock`/`synchronized` because the
+  contended resource is a DB row, not a JVM object; locks can't protect
+  across instances, the version column can.
+- **Verified live:** hold 4-of-10 → `check(8)=false`, `check(6)=true`;
+  confirm → stock 10→7; double-confirm → 409; TTL expiry → `EXPIRED`,
+  `heldQuantity` released automatically.
+
+### Scheduler with tenant-safe expiry — ✅ IMPLEMENTED
+- `SimpleTaskScheduler` (common-security): `PriorityBlockingQueue`-backed
+  delayed/periodic task execution — the same structure as
+  `ScheduledThreadPoolExecutor`, built from primitives for auditability.
+- `HoldExpirySchedulerConfig` sweeps every 30s; `HoldExpiryService` scans
+  **without** tenant context (Hibernate filter disabled → sees all tenants),
+  then `StockHoldExpiryWorker.expireOne` runs per-hold `REQUIRES_NEW`
+  transactions with the correct tenant bound.
+- **Subtle bug found & fixed during verification:** `TenantContext` was
+  cleared in a `finally` *before* the transaction committed — entity
+  `@PreUpdate` tenant guards fired during flush with a null tenant
+  ("Cross-tenant data mutation"). Fix: clear via
+  `TransactionSynchronization.afterCompletion` so context survives until
+  commit. This is exactly the class of bug that only appears under real
+  scheduling, not unit tests.
+
+### Local pub/sub event bus (mini-Kafka) — ✅ IMPLEMENTED
+- `LocalEventBus` (common-security): in-JVM topic → subscriber registry,
+  synchronous dispatch, thread-safe. Used by order-service:
+  `OrderPlacedEvent` → `OrderEventSubscriber` → notification Feign call;
+  `ReturnDecidedEvent` published on approve/reject.
+- **Honest scope:** this is *intra-process* messaging — it decouples
+  order-service internals (business logic doesn't call NotificationClient
+  directly) but does NOT distribute across services. Cross-service events
+  remain the Kafka migration path (§3). When Kafka lands, `LocalEventBus`
+  subscribers become `@KafkaListener`s behind the same topics — the
+  producer code doesn't change.
+
+### Wallet deadlock-safe transfer — ⏳ Not applicable yet
+- No wallet/ledger domain exists in this platform. The pattern (ordered lock
+  acquisition by account ID, or single-row atomic UPDATE) is documented for
+  when a wallet feature is added — deadlock prevention is a *design-time*
+  constraint, not a retrofit.
 
 ## 3. Kafka — Event Streaming at Enterprise Grade
 

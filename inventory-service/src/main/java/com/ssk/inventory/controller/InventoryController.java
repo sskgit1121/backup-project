@@ -3,6 +3,7 @@ package com.ssk.inventory.controller;
 import com.ssk.dto.ApiResponse;
 import com.ssk.inventory.dto.InventoryRequest;
 import com.ssk.inventory.dto.InventoryResponse;
+import com.ssk.inventory.dto.StockHoldResponse;
 import com.ssk.inventory.service.InventoryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -73,5 +74,35 @@ public class InventoryController {
     @PreAuthorize("hasAnyAuthority('inventory:write', 'internal:service')")
     public ResponseEntity<ApiResponse<InventoryResponse>> modifyStock(@Valid @RequestBody InventoryRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Stock adjusted", inventoryService.adjustStock(request)));
+    }
+
+    @PostMapping("/hold/{sku}/{quantity}")
+    @PreAuthorize("hasAnyAuthority('inventory:write', 'internal:service')")
+    public ResponseEntity<ApiResponse<StockHoldResponse>> createHold(
+            @PathVariable("sku") @NotBlank(message = "SKU is required") String sku,
+            @PathVariable("quantity") @Min(value = 1, message = "Quantity must be at least 1") Integer quantity,
+            @RequestParam(value = "ttlSeconds", defaultValue = "300") long ttlSeconds) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created("Stock held", inventoryService.createHold(sku, quantity, ttlSeconds)));
+    }
+
+    @PostMapping("/hold/{id}/confirm")
+    @PreAuthorize("hasAnyAuthority('inventory:write', 'internal:service')")
+    public ResponseEntity<ApiResponse<StockHoldResponse>> confirmHold(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Hold confirmed, stock deducted",
+                inventoryService.confirmHold(id)));
+    }
+
+    @PostMapping("/hold/{id}/release")
+    @PreAuthorize("hasAnyAuthority('inventory:write', 'internal:service')")
+    public ResponseEntity<ApiResponse<StockHoldResponse>> releaseHold(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Hold released",
+                inventoryService.releaseHold(id)));
+    }
+
+    @GetMapping("/holds")
+    @PreAuthorize("hasAnyAuthority('inventory:read', 'internal:service')")
+    public ResponseEntity<ApiResponse<List<StockHoldResponse>>> getAllHolds() {
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.getAllHolds()));
     }
 }

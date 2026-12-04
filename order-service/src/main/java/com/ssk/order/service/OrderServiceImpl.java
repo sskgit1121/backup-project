@@ -5,16 +5,16 @@ import com.ssk.dto.ApiResponse;
 import com.ssk.exception.BadRequestException;
 import com.ssk.exception.ConflictException;
 import com.ssk.exception.NotFoundException;
+import com.ssk.event.LocalEventBus;
 import com.ssk.order.client.InventoryClient;
-import com.ssk.order.client.NotificationClient;
 import com.ssk.order.client.PaymentClient;
 import com.ssk.order.client.ProductClient;
 import com.ssk.order.client.ShipmentClient;
 import com.ssk.order.dto.OrderRequest;
 import com.ssk.order.dto.OrderResponse;
+import com.ssk.order.event.OrderPlacedEvent;
 import com.ssk.order.model.DiscountRule;
 import com.ssk.order.model.Order;
-import com.ssk.order.repository.DiscountRuleRepository;
 import com.ssk.order.repository.OrderRepository;
 import feign.FeignException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -34,28 +34,28 @@ public class OrderServiceImpl implements OrderService {
     private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
 
     private final OrderRepository orderRepository;
-    private final DiscountRuleRepository discountRuleRepository;
+    private final DiscountRuleCache discountRuleCache;
     private final InventoryClient inventoryClient;
     private final ProductClient productClient;
     private final PaymentClient paymentClient;
     private final ShipmentClient shipmentClient;
-    private final NotificationClient notificationClient;
+    private final LocalEventBus eventBus;
 
     public OrderServiceImpl(
             OrderRepository orderRepository,
-            DiscountRuleRepository discountRuleRepository,
+            DiscountRuleCache discountRuleCache,
             InventoryClient inventoryClient,
             ProductClient productClient,
             PaymentClient paymentClient,
             ShipmentClient shipmentClient,
-            NotificationClient notificationClient) {
+            LocalEventBus eventBus) {
         this.orderRepository = orderRepository;
-        this.discountRuleRepository = discountRuleRepository;
+        this.discountRuleCache = discountRuleCache;
         this.inventoryClient = inventoryClient;
         this.productClient = productClient;
         this.paymentClient = paymentClient;
         this.shipmentClient = shipmentClient;
-        this.notificationClient = notificationClient;
+        this.eventBus = eventBus;
     }
 
     @Override
@@ -135,6 +135,9 @@ public class OrderServiceImpl implements OrderService {
         }
 
         dispatchFulfillment(saved, request);
+        eventBus.publish("order.placed", new OrderPlacedEvent(
+                saved.getOrderNumber(), saved.getSkuCode(), saved.getQuantity(),
+                saved.getPrice(), request.customerEmail(), saved.getTenantId()));
 
         return OrderResponse.from(saved, "CONFIRMED", "Order placed successfully. Tracking ID: " + orderNumber);
     }
@@ -191,8 +194,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private BigDecimal resolveDiscountPercent(String skuCode, int quantity) {
-        return discountRuleRepository
-                .findByTenantIdAndActiveTrue(TenantContext.requireTenantId())
+        return discountRuleCache
+                .activeRules(TenantContext.requireTenantId())
                 .stream()
                 .filter(rule -> rule.getSkuCode() == null || rule.getSkuCode().isBlank()
                         || rule.getSkuCode().equalsIgnoreCase(skuCode))
@@ -219,17 +222,6 @@ public class OrderServiceImpl implements OrderService {
                         order.getOrderNumber(), request.destinationAddress()));
             } catch (Exception ex) {
                 log.warn("Shipment creation deferred for order {}: {}", order.getOrderNumber(), ex.getMessage());
-            }
-        }
-        if (request.customerEmail() != null && !request.customerEmail().isBlank()) {
-            try {
-                notificationClient.sendNotification(new NotificationClient.NotificationPayload(
-                        request.customerEmail(),
-                        "Order " + order.getOrderNumber() + " confirmed. Total: " + order.getPrice(),
-                        "EMAIL"
-                ));
-            } catch (Exception ex) {
-                log.warn("Notification deferred for order {}: {}", order.getOrderNumber(), ex.getMessage());
             }
         }
     }

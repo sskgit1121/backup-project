@@ -15,9 +15,12 @@ import java.util.List;
 public class DiscountRuleServiceImpl implements DiscountRuleService {
 
     private final DiscountRuleRepository discountRuleRepository;
+    private final DiscountRuleCache discountRuleCache;
 
-    public DiscountRuleServiceImpl(DiscountRuleRepository discountRuleRepository) {
+    public DiscountRuleServiceImpl(DiscountRuleRepository discountRuleRepository,
+                                   DiscountRuleCache discountRuleCache) {
         this.discountRuleRepository = discountRuleRepository;
+        this.discountRuleCache = discountRuleCache;
     }
 
     @Override
@@ -29,7 +32,9 @@ public class DiscountRuleServiceImpl implements DiscountRuleService {
         rule.setMinQuantity(request.minQuantity());
         rule.setDiscountPercent(request.discountPercent());
         rule.setActive(request.active() == null || request.active());
-        return DiscountRuleResponse.from(discountRuleRepository.save(rule));
+        DiscountRuleResponse response = DiscountRuleResponse.from(discountRuleRepository.save(rule));
+        discountRuleCache.invalidateCurrentTenant();
+        return response;
     }
 
     @Override
@@ -47,6 +52,8 @@ public class DiscountRuleServiceImpl implements DiscountRuleService {
                 .findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(() -> new NotFoundException("Discount rule not found with id: " + id));
         rule.setActive(false);
-        return DiscountRuleResponse.from(discountRuleRepository.save(rule));
+        DiscountRuleResponse response = DiscountRuleResponse.from(discountRuleRepository.save(rule));
+        discountRuleCache.invalidateCurrentTenant();
+        return response;
     }
 }

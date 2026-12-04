@@ -14,6 +14,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 
 import java.time.LocalDateTime;
 
@@ -68,6 +69,13 @@ public class Inventory {
             nullable = false
     )
     private Integer quantity;
+
+    @Column(name = "held_quantity", nullable = false)
+    private Integer heldQuantity = 0;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
     
 // --- AUDITING COLUMNS ---
     
@@ -168,6 +176,18 @@ public class Inventory {
 
     public void setQuantity(Integer quantity) {
         this.quantity = quantity;
+    }
+
+    public Integer getHeldQuantity() {
+        return heldQuantity;
+    }
+
+    public void setHeldQuantity(Integer heldQuantity) {
+        this.heldQuantity = heldQuantity;
+    }
+
+    public Long getVersion() {
+        return version;
     }
     
     public String getCreatedBy() { return createdBy; }

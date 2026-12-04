@@ -4,10 +4,12 @@ import com.ssk.context.TenantContext;
 import com.ssk.dto.ApiResponse;
 import com.ssk.exception.ConflictException;
 import com.ssk.exception.NotFoundException;
+import com.ssk.event.LocalEventBus;
 import com.ssk.order.client.InventoryClient;
 import com.ssk.order.client.PaymentClient;
 import com.ssk.order.dto.ReturnRequest;
 import com.ssk.order.dto.ReturnResponse;
+import com.ssk.order.event.ReturnDecidedEvent;
 import com.ssk.order.model.Order;
 import com.ssk.order.model.ReturnCase;
 import com.ssk.order.repository.OrderRepository;
@@ -32,16 +34,19 @@ public class ReturnServiceImpl implements ReturnService {
     private final OrderRepository orderRepository;
     private final PaymentClient paymentClient;
     private final InventoryClient inventoryClient;
+    private final LocalEventBus eventBus;
 
     public ReturnServiceImpl(
             ReturnCaseRepository returnCaseRepository,
             OrderRepository orderRepository,
             PaymentClient paymentClient,
-            InventoryClient inventoryClient) {
+            InventoryClient inventoryClient,
+            LocalEventBus eventBus) {
         this.returnCaseRepository = returnCaseRepository;
         this.orderRepository = orderRepository;
         this.paymentClient = paymentClient;
         this.inventoryClient = inventoryClient;
+        this.eventBus = eventBus;
     }
 
     @Override
@@ -95,7 +100,11 @@ public class ReturnServiceImpl implements ReturnService {
         returnCase.setStatus(ReturnCase.Status.APPROVED);
         returnCase.setDecidedBy(currentUser());
         returnCase.setDecidedAt(Instant.now());
-        return ReturnResponse.from(returnCaseRepository.save(returnCase));
+        ReturnResponse response = ReturnResponse.from(returnCaseRepository.save(returnCase));
+        eventBus.publish("return.decided", new ReturnDecidedEvent(
+                returnCase.getOrderNumber(), "APPROVED", returnCase.getDecidedBy(),
+                returnCase.getTenantId()));
+        return response;
     }
 
     @Override
@@ -105,7 +114,11 @@ public class ReturnServiceImpl implements ReturnService {
         returnCase.setStatus(ReturnCase.Status.REJECTED);
         returnCase.setDecidedBy(currentUser());
         returnCase.setDecidedAt(Instant.now());
-        return ReturnResponse.from(returnCaseRepository.save(returnCase));
+        ReturnResponse response = ReturnResponse.from(returnCaseRepository.save(returnCase));
+        eventBus.publish("return.decided", new ReturnDecidedEvent(
+                returnCase.getOrderNumber(), "REJECTED", returnCase.getDecidedBy(),
+                returnCase.getTenantId()));
+        return response;
     }
 
     private ReturnCase requirePending(Long id) {

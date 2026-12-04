@@ -262,14 +262,22 @@ Adds stock back (saga compensation).
 - `200` → updated `InventoryResponse` · `404` unknown SKU
 
 ### `GET /api/v1/erp/inventory/check?skuCode=&quantity=` — `inventory:read`
-- `200` → `result: true|false` (quantity ≥ requested)
+- `200` → `result: true|false` — checks **available** stock (`quantity - heldQuantity`)
 - `400` missing/invalid params
 
-### `GET /api/v1/erp/inventory` — `inventory:read` → `200` list of `InventoryResponse`
+### `GET /api/v1/erp/inventory` — `inventory:read` → `200` list of `InventoryResponse` (now includes `heldQuantity`)
 
 ### `POST /api/v1/erp/inventory/adjust` — `inventory:write`
 Absolute stock set (same body as create).
 - `200` → updated `InventoryResponse` · `404` SKU unknown · `400` validation
+
+### Stock holds (temporary reservation, BookMyShow-style) — `inventory:write` / `inventory:read`
+`Inventory` carries `heldQuantity` + `@Version` (optimistic lock). Holds live in `t_stock_holds` (`HELD → CONFIRMED | RELEASED | EXPIRED`); a scheduler sweeps expired holds every 30s and returns stock to available.
+
+- `POST /hold/{sku}/{quantity}?ttlSeconds=` (default 300) → `201 StockHoldResponse { id, tenantId, skuCode, quantity, status, expiresAt, createdAt }`; `409` insufficient *available* stock or concurrent-update retries exhausted
+- `POST /hold/{id}/confirm` → `200` hold `CONFIRMED`, stock deducted, held released; `404` unknown · `409` already closed/expired
+- `POST /hold/{id}/release` → `200` hold `RELEASED`, held quantity freed (stock unchanged); same errors
+- `GET /holds` — `inventory:read` → `200` list of all holds in tenant
 
 ---
 

@@ -3,7 +3,6 @@ package com.ssk.order.service;
 import com.ssk.context.TenantContext;
 import com.ssk.dto.ApiResponse;
 import com.ssk.order.client.InventoryClient;
-import com.ssk.order.client.NotificationClient;
 import com.ssk.order.client.PaymentClient;
 import com.ssk.order.client.ProductClient;
 import com.ssk.order.client.ShipmentClient;
@@ -31,12 +30,12 @@ import static org.mockito.Mockito.when;
 class OrderServiceTest {
 
     @Mock private OrderRepository orderRepository;
-    @Mock private com.ssk.order.repository.DiscountRuleRepository discountRuleRepository;
+    @Mock private com.ssk.order.service.DiscountRuleCache discountRuleCache;
     @Mock private InventoryClient inventoryClient;
     @Mock private ProductClient productClient;
     @Mock private PaymentClient paymentClient;
     @Mock private ShipmentClient shipmentClient;
-    @Mock private NotificationClient notificationClient;
+    @Mock private com.ssk.event.LocalEventBus eventBus;
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -63,7 +62,7 @@ class OrderServiceTest {
         verify(inventoryClient).deductStock("SKU-1", 2);
         verify(paymentClient).processPayment(any());
         verify(shipmentClient).createShipment(any());
-        verify(notificationClient).sendNotification(any());
+        verify(eventBus).publish(eq("order.placed"), any());
     }
 
     @Test
