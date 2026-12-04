@@ -12,6 +12,8 @@ import org.hibernate.annotations.ParamDef;
 @Table(name = "t_orders", indexes = {
         @Index(name = "idx_orders_tenant", columnList = "tenant_id"),
         @Index(name = "idx_orders_tenant_order", columnList = "tenant_id,order_number")
+}, uniqueConstraints = {
+        @UniqueConstraint(name = "uq_orders_tenant_idempotency", columnNames = {"tenant_id", "idempotency_key"})
 })
 @FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = String.class))
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
@@ -38,6 +40,9 @@ public class Order {
 
     @Column(name = "discount_percent")
     private BigDecimal discountPercent;
+
+    @Column(name = "idempotency_key")
+    private String idempotencyKey;
 
     @Column(name = "created_at", updatable = false)
     private java.time.Instant createdAt;
@@ -68,4 +73,6 @@ public class Order {
     public BigDecimal getDiscountPercent() { return discountPercent; }
     public void setDiscountPercent(BigDecimal discountPercent) { this.discountPercent = discountPercent; }
     public java.time.Instant getCreatedAt() { return createdAt; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
 }

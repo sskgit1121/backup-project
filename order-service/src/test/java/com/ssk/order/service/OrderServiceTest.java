@@ -49,7 +49,7 @@ class OrderServiceTest {
     @Test
     void placeOrderOrchestratesServicesEndToEnd() {
         TenantContext.setTenantId("tenant-1");
-        OrderRequest request = new OrderRequest("p1", "SKU-1", 2, "CARD", "123 Main St", "u@test.com");
+        OrderRequest request = new OrderRequest("p1", "SKU-1", 2, "CARD", "123 Main St", "u@test.com", null);
 
         when(productClient.getProductById("p1"))
                 .thenReturn(ApiResponse.ok(new ProductClient.ProductResponse("p1", "Phone", BigDecimal.TEN, "Desc")));
@@ -69,7 +69,7 @@ class OrderServiceTest {
     @Test
     void placeOrderCompensatesInventoryWhenPaymentFails() {
         TenantContext.setTenantId("tenant-1");
-        OrderRequest request = new OrderRequest("p1", "SKU-1", 3, "CARD", null, null);
+        OrderRequest request = new OrderRequest("p1", "SKU-1", 3, "CARD", null, null, null);
 
         when(productClient.getProductById("p1"))
                 .thenReturn(ApiResponse.ok(new ProductClient.ProductResponse("p1", "Phone", BigDecimal.TEN, "Desc")));

@@ -1,0 +1,141 @@
+# Enterprise Concurrency, Caching, Messaging & Consistency Patterns
+
+Status of each advanced capability in this platform: what exists, what doesn't,
+when each becomes necessary, and how it would be implemented here. This is the
+document that separates "writes code that works" from "designs systems that
+survive production."
+
+---
+
+## 1. Java Concurrency Primitives
+
+### `ConcurrentHashMap`, locks, race conditions
+- **Status:** Not needed today — and that's correct, not a gap. Our services are
+  request-scoped: each request gets its own thread, its own `TenantContext`, its
+  own transaction. There is **no shared mutable in-memory state** to protect.
+  (The only `ConcurrentHashMap` in the codebase is in `InMemoryTenantRepository`,
+  a legacy leftover in `common-security` that JPA has replaced.)
+- **When needed:** in-memory caches, rate-limit counters, single-instance
+  aggregations, or any place where multiple threads touch the same object.
+  That's exactly what the next two items provide — and when we add them, these
+  primitives come with the libraries (Caffeine is concurrent, Kafka consumers
+  are partitioned-serial).
+- **The deeper point:** eliminating race conditions isn't about sprinkling
+  `synchronized` — it's about **designing so races can't happen**: DB unique
+  constraints (we added `uq_orders_tenant_idempotency`), tenant-scoped writes,
+  idempotency keys, and partition-key affinity in Kafka. Senior engineers fix
+  races at the data-model level; junior engineers wrap code in locks.
+
+### `CompletableFuture` / parallel calls
+- **Status:** Not used. Our saga is deliberately **sequential** — deduct stock
+  *then* charge *then* persist — because order matters for compensation.
+- **When needed:** independent downstream calls that can run in parallel
+  (e.g., fetching product + customer + pricing rules simultaneously in
+  `placeOrder`). That's a latency optimization (~one network RTT saved), worth
+  doing when p99 latency matters — CompletableFuture or virtual threads make it
+  clean.
+
+### Java 21 Virtual Threads
+- **Status:** Project runs Java 17 — virtual threads unavailable (and we don't
+  need them: Tomcat thread pools handle our I/O-bound load fine).
+- **When needed:** massive concurrency per instance — thousands of simultaneous
+  blocked I/O calls (Feign/DB) per pod. Virtual threads would let one instance
+  handle far more concurrent requests without thread-pool tuning. **Upgrade path:**
+  Java 21 + `spring.threads.virtual.enabled=true` is a one-line change once we
+  outgrow Tomcat's default pool sizing.
+
+## 2. Multi-Tier Caching (Caffeine L1 + Redis L2)
+
+- **Status:** **Not implemented** — deliberate. Only Redis exists, used solely
+  for gateway rate limiting.
+- **The pattern when needed:**
+  - **L1 (Caffeine):** in-JVM, nanosecond reads, per-instance — product catalog,
+    tenant discount rules (they change rarely, read constantly).
+  - **L2 (Redis):** shared across instances — session-like data, computed
+    aggregates, catalog cache shared by all replicas.
+  - **Stampede protection:** Caffeine's `refreshAfterWrite` / Redis
+    `SET NX PX` locks so one expired key doesn't trigger 1,000 simultaneous DB
+    queries (the "thundering herd").
+  - **Invalidation:** versioned keys (`product:demo:v42`) or pub/sub invalidation
+    events — never scan-and-delete.
+- **Why not now:** caching without traffic data creates bugs (stale prices,
+  oversold inventory). Rule: **cache reads that are expensive AND tolerate
+  staleness** — catalog browsing yes, stock deduction no.
+- **Priority:** first cache candidate = `GET /api/products` (Mongo, read-heavy,
+  stale-tolerant). Inventory stays uncached — correctness beats speed there.
+
+## 3. Kafka — Event Streaming at Enterprise Grade
+
+- **Status:** Provisioned in docker-compose, **intentionally dormant** — no
+  producers/consumers yet (see `TECHNOLOGY_DECISIONS.md` §7).
+- **What "enterprise-grade" Kafka actually requires when we wire it:**
+  - **Consumer groups:** each consumer service is a group; partitions distribute
+    load — `order-events` partitioned by `tenant_id` keeps one tenant's events
+    ordered while parallelizing across tenants.
+  - **Partitioning strategy:** key = `tenantId` (or `orderNumber`) → ordering
+    guarantees per order without global serialization.
+  - **DLQ (Dead Letter Queue):** poison messages route to `<topic>.DLQ` after N
+    retries — monitored, replayable, never blocking the partition.
+  - **Replay:** consumers track offsets; reprocessing from an offset replays
+    events — this is how you recover from a buggy consumer deploy.
+  - **Idempotent consumers:** events may be delivered twice → consumers must be
+    idempotent (upsert by event ID, not blind insert).
+- **First use case (planned):** order saga fulfillment — `OrderPlaced` event →
+  shipment-service and notification-service consume independently. Removes the
+  synchronous Feign chain for fulfillment and fixes the "fulfillment failures
+  only logged" gap.
+
+## 4. Idempotency, Outbox & Saga
+
+### Idempotency keys — ✅ **IMPLEMENTED NOW**
+- **The problem it solves:** user double-clicks "Place Order" / client retries a
+  timed-out request → two orders, two payments. This was a **real gap** — fixed:
+  - `OrderRequest.idempotencyKey` (optional client-supplied key, e.g., UUID per
+    checkout attempt)
+  - `t_orders.idempotency_key` + **DB unique constraint**
+    `uq_orders_tenant_idempotency(tenant_id, idempotency_key)` — the database,
+    not application code, is the final arbiter under concurrency
+  - Repeat request with same key → returns the **existing** order (200/201 with
+    "Duplicate request" message), no second saga runs
+  - Race-safe: even if two identical requests arrive simultaneously, the unique
+    constraint lets exactly one win; the loser returns the winner's order
+- **Payment side:** already covered — `processPayment` rejects a second payment
+  for the same `orderNumber` (409), and `orderNumber` is generated per order.
+- **Pattern rule:** idempotency keys belong on every non-safe client-facing POST
+  that creates money/state side effects.
+
+### Outbox Pattern — ⏳ Planned (not yet)
+- **The problem:** "save order to DB" and "publish OrderPlaced event" can't be
+  atomic — a crash between them loses the event.
+- **The pattern:** write the event to an `outbox` table **in the same DB
+  transaction** as the business write; a relay process publishes to Kafka and
+  marks it sent. Guarantees at-least-once delivery without dual writes.
+- **When needed:** the moment Kafka events carry business-critical side effects
+  (shipment creation, notifications). Add `t_outbox` to order-service then.
+
+### Saga Pattern — ✅ Implemented
+- `placeOrder`: inventory deduct → payment → persist → fulfill, with
+  compensation (refund + restock) on failure at each step. Business errors
+  bypass the circuit breaker so clients get real status codes.
+- **Choreography vs orchestration:** ours is **orchestrated** (order-service
+  commands each step). At higher complexity, choreography (services react to
+  events) scales better — that's the Kafka migration path.
+
+## 5. Why This Separates Engineering Levels
+
+The gap between a ₹12 LPA and ₹36 LPA engineer isn't syntax — it's that the
+senior engineer asks *"what happens when this runs a million times, twice, or
+zero times?"* before writing a line:
+
+| Junior approach | Senior approach (this platform) |
+|---|---|
+| `if` checks for duplicates | DB unique constraints + idempotency keys |
+| try/catch everywhere | Domain exceptions → one global handler |
+| Shared DB, hope for the best | Per-service DBs + tenant filters impossible to bypass |
+| Sync everything | Saga with compensation; async only where consistency allows |
+| Add cache when slow | Cache only stale-tolerant reads; stampede-proof |
+| Locks around shared state | Design so shared mutable state doesn't exist |
+| Kafka = "send a message" | Consumer groups, partition keys, DLQ, replay, idempotent consumers |
+
+Every item above that says "planned" has a documented trigger condition — that's
+what makes it enterprise engineering rather than resume-driven development.

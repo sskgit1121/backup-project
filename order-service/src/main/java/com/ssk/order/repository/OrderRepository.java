@@ -13,4 +13,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findAllByTenantId(String tenantId);
 
     Optional<Order> findByOrderNumberAndTenantId(String orderNumber, String tenantId);
+
+    Optional<Order> findByIdempotencyKeyAndTenantId(String idempotencyKey, String tenantId);
 }

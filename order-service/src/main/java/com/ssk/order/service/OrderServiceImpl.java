@@ -63,6 +63,15 @@ public class OrderServiceImpl implements OrderService {
     @Retry(name = "orderRetry")
     @Transactional
     public OrderResponse placeOrder(OrderRequest request) {
+        if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
+            var existing = orderRepository.findByIdempotencyKeyAndTenantId(
+                    request.idempotencyKey(), TenantContext.requireTenantId());
+            if (existing.isPresent()) {
+                Order order = existing.get();
+                return OrderResponse.from(order, "CONFIRMED",
+                        "Duplicate request — returning existing order. Tracking ID: " + order.getOrderNumber());
+            }
+        }
         ApiResponse<ProductClient.ProductResponse> productWrapper;
         try {
             productWrapper = productClient.getProductById(request.productId());
@@ -106,12 +115,22 @@ public class OrderServiceImpl implements OrderService {
         order.setQuantity(request.quantity());
         order.setPrice(totalPrice);
         order.setDiscountPercent(discountPercent);
+        order.setIdempotencyKey(request.idempotencyKey());
         Order saved;
         try {
             saved = orderRepository.save(order);
         } catch (RuntimeException ex) {
             compensatePayment(orderNumber);
             compensateInventory(request.skuCode(), request.quantity());
+            if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
+                var raced = orderRepository.findByIdempotencyKeyAndTenantId(
+                        request.idempotencyKey(), TenantContext.requireTenantId());
+                if (raced.isPresent()) {
+                    Order winner = raced.get();
+                    return OrderResponse.from(winner, "CONFIRMED",
+                            "Duplicate request — returning existing order. Tracking ID: " + winner.getOrderNumber());
+                }
+            }
             throw ex;
         }
 

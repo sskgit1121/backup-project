@@ -289,6 +289,7 @@ inventory/payment/shipping/notification (JWT relayed + internal service token).
 | `paymentMethod` | optional (e.g. `CARD`) |
 | `destinationAddress` | optional — forwarded to shipment |
 | `customerEmail` | optional, must be valid email — forwarded to notification |
+| `idempotencyKey` | optional — client-supplied dedup key; repeat requests return the existing order (DB-unique per tenant) |
 
 **Flow:** fetch product (price lookup) → deduct inventory → process payment →
 save order → create shipment → send notification.

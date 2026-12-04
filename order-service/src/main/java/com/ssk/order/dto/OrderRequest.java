@@ -10,6 +10,7 @@ public record OrderRequest(
         @Positive(message = "Quantity must be greater than zero") int quantity,
         String paymentMethod,
         String destinationAddress,
-        @Email(message = "Customer email must be valid") String customerEmail
+        @Email(message = "Customer email must be valid") String customerEmail,
+        String idempotencyKey
 ) {
 }
