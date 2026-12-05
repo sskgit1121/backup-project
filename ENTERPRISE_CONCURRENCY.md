@@ -117,6 +117,21 @@ survive production."
   subscribers become `@KafkaListener`s behind the same topics — the
   producer code doesn't change.
 
+### Async job / download-request pattern — ✅ IMPLEMENTED
+- Ported the `packageDownloadRequest → packageDownloadStatus →
+  packageDownloadHistory` flow into order-service as `/api/orders/reports/jobs`:
+  `POST /jobs` (202 + `jobToken`) → scheduler builds artifact → `GET
+  /jobs/{token}/status` poll → `GET /jobs/{token}/download`.
+- `t_report_jobs` stores the artifact (`file_data` bytea) — our stand-in for
+  the legacy S3 presigned URL; download is an authenticated endpoint instead.
+- Processing uses phased `REQUIRES_NEW` transactions (claim → generate →
+  complete/fail) so a bad artifact can't wedge a job in PROCESSING and each
+  phase binds/clears `TenantContext` independently.
+- **"Is the scheduler only one?"** Yes — deliberately. Each service owns a
+  `SimpleTaskScheduler` bean only for work it owns (inventory: hold expiry;
+  order: report jobs). No central scheduler service — that would reintroduce
+  the shared-state coupling microservices exist to avoid.
+
 ### Wallet deadlock-safe transfer — ⏳ Not applicable yet
 - No wallet/ledger domain exists in this platform. The pattern (ordered lock
   acquisition by account ID, or single-row atomic UPDATE) is documented for

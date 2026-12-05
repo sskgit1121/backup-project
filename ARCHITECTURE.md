@@ -316,6 +316,25 @@ Generates a PDF sales report for the caller's tenant (all orders: order number,
 SKU, quantity, total, discount %, grand total) using OpenPDF.
 - `200` `application/pdf` attachment · `401`/`403` without `order:read`
 
+### Async report jobs — `/api/orders/reports/jobs` (request → poll → download pattern)
+For heavy/large reports the synchronous endpoint above is bypassed: a job is
+submitted, a scheduler builds the artifact in the background, the client polls
+status, then downloads the file. Same pattern as the legacy `packageDownload*`
+flow — adapted: artifact bytes live in `t_report_jobs.file_data` (no S3), and
+"presigned URL" is replaced by an authenticated download endpoint.
+
+| Endpoint | Permission | Behavior |
+|---|---|---|
+| `POST /api/orders/reports/jobs` | `order:read` | Body `{"reportType":"SALES_PDF"}`. `202` → `ReportJobResponse` (`status:SUBMITTED`, `jobToken` UUID). `400` bad type |
+| `GET /api/orders/reports/jobs/{jobToken}/status` | `order:read` | `200` → status `SUBMITTED → PROCESSING → COMPLETED | FAILED` (+`errorMessage`, `downloadCount`). `404` unknown token (cross-tenant tokens also 404) |
+| `GET /api/orders/reports/jobs?page=&size=` | `order:read` | `200` paginated history, newest first (max size 100) |
+| `GET /api/orders/reports/jobs/{jobToken}/download` | `order:read` | `200` `application/pdf` attachment when `COMPLETED`; increments `downloadCount`. `404` unknown · `409` not COMPLETED |
+
+Processing: `ReportJobSchedulerConfig` polls every 15s via `SimpleTaskScheduler`;
+`ReportJobWorker` runs each job in phased `REQUIRES_NEW` transactions
+(claim → generate → complete/fail) with the job's tenant bound — the same
+tenant-safe pattern as stock-hold expiry.
+
 ### Return / refund approval workflow — `/api/orders/returns`
 A small state machine (`PENDING → APPROVED | REJECTED`) implementing a
 manager-approval workflow without an external BPM engine:
